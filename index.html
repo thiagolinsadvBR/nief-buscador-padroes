@@ -2,7 +2,7 @@
 <html lang="pt-br">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Sistemas de IDV/EFV</title>
     
     <!-- Bibliotecas do Firebase (Versão 8 Compat) -->
@@ -673,6 +673,184 @@
             #barcodeInputVW { font-size: 0.85rem !important; letter-spacing: 0px !important; }
             #barcodeInputVW::placeholder { font-size: 0.85rem; letter-spacing: 0px; }
         }
+    
+        /* =========================================================
+           FERRAMENTA DE OVERLAY (SOBREPOSIÇÃO NA CÂMERA)
+        ========================================================= */
+        #modalOverlayCamera {
+            display: none;
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100dvh;
+            background: #000;
+            z-index: 3000;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        #ov-camera-feed {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            z-index: 1;
+        }
+
+        #ov-layer {
+            position: absolute;
+            inset: 0;
+            z-index: 2;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        #ov-img {
+            max-width: 90vw;
+            max-height: 70dvh;
+            object-fit: contain;
+            opacity: 0.55;
+            transform-origin: center center;
+            will-change: transform, opacity;
+            pointer-events: none;
+        }
+
+        #ov-reticle {
+            position: absolute;
+            inset: 0;
+            z-index: 3;
+            pointer-events: none;
+            display: none;
+        }
+        #ov-reticle.visible { display: block; }
+        #ov-reticle::before {
+            content: "";
+            position: absolute;
+            top: 50%; left: 8%; right: 8%; height: 1px;
+            background: rgba(124, 252, 0, 0.5);
+        }
+        #ov-reticle::after {
+            content: "";
+            position: absolute;
+            left: 50%; top: 20%; bottom: 20%; width: 1px;
+            background: rgba(124, 252, 0, 0.5);
+        }
+
+        .ov-top-bar {
+            position: absolute;
+            top: max(10px, env(safe-area-inset-top));
+            left: 10px; right: 10px;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            pointer-events: none;
+            transition: opacity 0.25s ease;
+        }
+        .ov-top-group { display: flex; align-items: center; gap: 6px; pointer-events: auto; }
+
+        .ov-badge {
+            background: rgba(16, 16, 16, 0.88);
+            border: 1px solid rgba(124, 252, 0, 0.4);
+            color: var(--accent);
+            font-size: 11px; font-weight: bold;
+            padding: 6px 10px; border-radius: 8px;
+            max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+
+        .ov-icon-btn {
+            background: rgba(16, 16, 16, 0.88);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: #fff;
+            height: 38px; min-width: 38px; padding: 0 8px;
+            border-radius: 10px; font-size: 14px; font-weight: bold;
+            display: inline-flex; align-items: center; justify-content: center;
+            cursor: pointer;
+        }
+        .ov-icon-btn.on { border-color: var(--accent); background: rgba(124, 252, 0, 0.2); color: var(--accent); }
+        .ov-icon-btn.warn { border-color: #ffcc00; background: rgba(255, 204, 0, 0.2); color: #ffcc00; }
+        .ov-icon-btn.close-ov { border-color: #ff4444; background: rgba(255, 68, 68, 0.25); color: #ff4444; }
+        .ov-icon-btn:disabled { opacity: 0.35; pointer-events: none; }
+
+        .ov-bottom-panel {
+            position: absolute;
+            bottom: max(10px, env(safe-area-inset-bottom));
+            left: 10px; right: 10px;
+            z-index: 10;
+            background: rgba(16, 16, 16, 0.9);
+            border: 1px solid rgba(124, 252, 0, 0.35);
+            border-radius: 16px;
+            padding: 12px 14px;
+            display: flex; flex-direction: column; gap: 10px;
+            transition: transform 0.25s ease, opacity 0.25s ease;
+        }
+
+        #modalOverlayCamera.ov-hud-hidden .ov-top-bar,
+        #modalOverlayCamera.ov-hud-hidden .ov-bottom-panel {
+            opacity: 0; pointer-events: none; transform: translateY(16px);
+        }
+
+        #ov-btn-show-hud {
+            display: none;
+            position: absolute;
+            bottom: max(18px, env(safe-area-inset-bottom));
+            right: 14px; z-index: 20;
+            background: rgba(16, 16, 16, 0.92);
+            border: 1px solid var(--accent); color: var(--accent);
+            padding: 10px 14px; border-radius: 12px;
+            font-size: 12px; font-weight: bold; cursor: pointer;
+        }
+        #modalOverlayCamera.ov-hud-hidden #ov-btn-show-hud { display: block; }
+
+        .ov-slider-row { display: flex; align-items: center; gap: 10px; }
+        .ov-slider-label { font-size: 11px; font-weight: bold; text-transform: uppercase; color: #aaa; width: 76px; flex-shrink: 0; }
+        .ov-slider-val { font-size: 12px; font-weight: bold; color: var(--accent); width: 42px; text-align: right; flex-shrink: 0; }
+
+        .ov-bottom-panel input[type="range"] {
+            -webkit-appearance: none; appearance: none;
+            width: 100%; height: 6px; background: #333; border-radius: 999px; outline: none;
+        }
+        .ov-bottom-panel input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none; appearance: none;
+            width: 22px; height: 22px; border-radius: 50%;
+            background: var(--accent); border: 2px solid #000;
+        }
+
+        .ov-action-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+        .ov-btn {
+            background: #1f1f1f; border: 1px solid rgba(255, 255, 255, 0.15);
+            color: #fff; padding: 9px 6px; border-radius: 10px;
+            font-size: 11px; font-weight: bold; text-align: center; cursor: pointer;
+        }
+        .ov-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(124, 252, 0, 0.15); }
+
+        #ov-drawer { display: none; flex-direction: column; gap: 10px; padding-top: 8px; border-top: 1px solid #333; }
+        #ov-drawer.open { display: flex; }
+
+        .ov-blend-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+        .ov-chip {
+            background: #141414; border: 1px solid rgba(255, 255, 255, 0.15);
+            color: #aaa; padding: 7px 4px; border-radius: 8px;
+            font-size: 10px; font-weight: bold; text-transform: uppercase; cursor: pointer;
+        }
+        .ov-chip.selected { border-color: var(--accent); color: var(--accent); background: rgba(124, 252, 0, 0.15); }
+
+        #ov-toast {
+            position: absolute;
+            top: calc(max(10px, env(safe-area-inset-top)) + 48px);
+            left: 50%; transform: translateX(-50%); z-index: 15;
+            background: rgba(0, 0, 0, 0.85); border: 1px solid rgba(124, 252, 0, 0.4);
+            color: #fff; font-size: 12px; padding: 7px 14px; border-radius: 999px;
+            white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.25s ease;
+        }
+        #ov-toast.show { opacity: 1; }
     </style>
 </head>
 <body>
@@ -1209,6 +1387,7 @@
             <div id="modalInfoExtra"></div>
         </div>
         <div class="action-buttons">
+            <button class="btn-action" id="overlayCamBtn" onclick="abrirOverlayComFotoAtual()" style="background: var(--accent); color: #000;">📷 Sobrepor na Câmera</button>
             <button class="btn-action" id="invertBtn" onclick="toggleInvertColors()">🌗 Inverter Cores</button>
             <button class="btn-action" id="downloadBtn" onclick="downloadImage()">Baixar Foto</button>
             <button class="btn-action" id="shareBtn" onclick="shareImage()">Copiar para WhatsApp</button>
@@ -1246,6 +1425,77 @@
                 <button class="btn-valor" onclick="window.open('https://nubank.com.br/cobrar/vxfnx/6a68cb82-8701-4c99-bfa9-5d71f273d341', '_blank')">R$ 10,00</button>
                 <button class="btn-valor" onclick="window.open('https://nubank.com.br/cobrar/vxfnx/6a68cb97-9597-443f-8f36-310a693a2da1', '_blank')">R$ 15,00</button>
                 <button class="btn-valor" onclick="window.open('https://nubank.com.br/cobrar/vxfnx/6a68cba9-b3e2-498e-b804-0245b96c79dc', '_blank')">R$ 50,00</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL OVERLAY CÂMERA (SOBREPOSIÇÃO DE PADRÃO) -->
+    <div id="modalOverlayCamera">
+        <video id="ov-camera-feed" autoplay playsinline muted></video>
+
+        <div id="ov-layer">
+            <img id="ov-img" alt="Padrão Selecionado">
+        </div>
+
+        <div id="ov-reticle"></div>
+
+        <div class="ov-top-bar">
+            <div class="ov-top-group">
+                <div class="ov-badge" id="ov-badge-label">IDV OVERLAY</div>
+            </div>
+            <div class="ov-top-group">
+                <button id="ov-btn-torch" class="ov-icon-btn" title="Lanterna" disabled>🔦</button>
+                <button id="ov-btn-reticle" class="ov-icon-btn" title="Mira">✚</button>
+                <button id="ov-btn-freeze" class="ov-icon-btn" title="Congelar">⏸</button>
+                <button id="ov-btn-snap" class="ov-icon-btn" title="Salvar foto">📸</button>
+                <button id="ov-btn-hide-hud" class="ov-icon-btn" title="Ocultar controles">👁️</button>
+                <button id="ov-btn-close" class="ov-icon-btn close-ov" onclick="fecharOverlayCamera()" title="Fechar">✕</button>
+            </div>
+        </div>
+
+        <div id="ov-toast"></div>
+        <button id="ov-btn-show-hud">MOSTRAR CONTROLES</button>
+
+        <div class="ov-bottom-panel">
+            <div class="ov-slider-row">
+                <span class="ov-slider-label">Opacidade</span>
+                <input type="range" id="ov-opacity-slider" min="0" max="100" value="55">
+                <span class="ov-slider-val" id="ov-opacity-val">55%</span>
+            </div>
+
+            <div class="ov-slider-row" id="ov-cam-zoom-row" style="display: none;">
+                <span class="ov-slider-label">Zoom Câm.</span>
+                <input type="range" id="ov-cam-zoom-slider" min="1" max="5" step="0.1" value="1">
+                <span class="ov-slider-val" id="ov-cam-zoom-val">1.0x</span>
+            </div>
+
+            <div class="ov-action-grid">
+                <button class="ov-btn" id="ov-btn-lock">🔓 TRAVAR</button>
+                <button class="ov-btn" id="ov-btn-reset">↺ CENTRALIZAR</button>
+                <button class="ov-btn" id="ov-btn-more">⚙️ AJUSTES</button>
+            </div>
+
+            <div id="ov-drawer">
+                <div class="ov-slider-row">
+                    <span class="ov-slider-label">Escala Img</span>
+                    <input type="range" id="ov-scale-slider" min="20" max="300" value="100">
+                    <span class="ov-slider-val" id="ov-scale-val">100%</span>
+                </div>
+
+                <div class="ov-slider-row">
+                    <span class="ov-slider-label">Rotação</span>
+                    <input type="range" id="ov-rot-slider" min="-180" max="180" value="0">
+                    <span class="ov-slider-val" id="ov-rot-val">0°</span>
+                </div>
+
+                <div class="ov-blend-row">
+                    <button class="ov-chip selected" data-ov-blend="normal">Normal</button>
+                    <button class="ov-chip" data-ov-blend="screen">Tela</button>
+                    <button class="ov-chip" data-ov-blend="difference">Diferença</button>
+                    <button class="ov-chip" id="ov-btn-invert">Inverter</button>
+                </div>
+
+                <button class="ov-btn" id="ov-btn-switch-cam" style="width: 100%;">🔄 TROCAR CÂMERA</button>
             </div>
         </div>
     </div>
@@ -12822,6 +13072,345 @@
             else if (e.touches.length === 2) { const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); scale = Math.min(Math.max(.5, scale * (dist / lastTouchDist)), 8); lastTouchDist = dist; updateTransform(); }
         });
         imageContainer.addEventListener('touchend', () => { isDragging = false; });
+    
+        // =========================================================================================
+        // MOTOR DO OVERLAY NA CÂMERA (INTEGRAÇÃO COM O BANCO DE PADRÕES)
+        // =========================================================================================
+        (() => {
+            const ovModal = document.getElementById('modalOverlayCamera');
+            const ovVideo = document.getElementById('ov-camera-feed');
+            const ovLayer = document.getElementById('ov-layer');
+            const ovImg = document.getElementById('ov-img');
+            const ovReticle = document.getElementById('ov-reticle');
+            const ovToast = document.getElementById('ov-toast');
+            const ovBadge = document.getElementById('ov-badge-label');
+
+            const ovOpacitySlider = document.getElementById('ov-opacity-slider');
+            const ovOpacityVal = document.getElementById('ov-opacity-val');
+            const ovCamZoomRow = document.getElementById('ov-cam-zoom-row');
+            const ovCamZoomSlider = document.getElementById('ov-cam-zoom-slider');
+            const ovCamZoomVal = document.getElementById('ov-cam-zoom-val');
+            const ovScaleSlider = document.getElementById('ov-scale-slider');
+            const ovScaleVal = document.getElementById('ov-scale-val');
+            const ovRotSlider = document.getElementById('ov-rot-slider');
+            const ovRotVal = document.getElementById('ov-rot-val');
+
+            const ovBtnTorch = document.getElementById('ov-btn-torch');
+            const ovBtnReticle = document.getElementById('ov-btn-reticle');
+            const ovBtnFreeze = document.getElementById('ov-btn-freeze');
+            const ovBtnSnap = document.getElementById('ov-btn-snap');
+            const ovBtnHideHud = document.getElementById('ov-btn-hide-hud');
+            const ovBtnShowHud = document.getElementById('ov-btn-show-hud');
+            const ovBtnLock = document.getElementById('ov-btn-lock');
+            const ovBtnReset = document.getElementById('ov-btn-reset');
+            const ovBtnMore = document.getElementById('ov-btn-more');
+            const ovDrawer = document.getElementById('ov-drawer');
+            const ovBtnInvert = document.getElementById('ov-btn-invert');
+            const ovBtnSwitchCam = document.getElementById('ov-btn-switch-cam');
+            const ovBlendBtns = document.querySelectorAll('.ov-chip[data-ov-blend]');
+
+            let ovStream = null;
+            let ovTrack = null;
+            let ovFacing = 'environment';
+            let ovTorchOn = false;
+            let ovFrozen = false;
+            let ovLocked = false;
+            let ovInverted = false;
+            let ovBlend = 'normal';
+            let ovToastTimer = null;
+
+            const ovTransform = { x: 0, y: 0, scale: 1, rotation: 0 };
+
+            function showOvToast(msg) {
+                ovToast.textContent = msg;
+                ovToast.classList.add('show');
+                clearTimeout(ovToastTimer);
+                ovToastTimer = setTimeout(() => ovToast.classList.remove('show'), 2200);
+            }
+
+            function applyOvTransform() {
+                ovImg.style.transform =
+                    `translate3d(${ovTransform.x}px, ${ovTransform.y}px, 0) scale(${ovTransform.scale}) rotate(${ovTransform.rotation}deg)`;
+                ovScaleSlider.value = Math.round(ovTransform.scale * 100);
+                ovScaleVal.textContent = `${Math.round(ovTransform.scale * 100)}%`;
+
+                let normRot = Math.round(ovTransform.rotation % 360);
+                if (normRot > 180) normRot -= 360;
+                if (normRot < -180) normRot += 360;
+                ovRotSlider.value = normRot;
+                ovRotVal.textContent = `${normRot}°`;
+            }
+
+            function resetOvTransform() {
+                ovTransform.x = 0;
+                ovTransform.y = 0;
+                ovTransform.scale = 1;
+                ovTransform.rotation = 0;
+                applyOvTransform();
+            }
+
+            async function startOvCamera() {
+                stopOvCamera();
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    alert("Câmera indisponível. Certifique-se de acessar o sistema via HTTPS (GitHub Pages).");
+                    return;
+                }
+                try {
+                    ovStream = await navigator.mediaDevices.getUserMedia({
+                        audio: false,
+                        video: { facingMode: { ideal: ovFacing }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+                    });
+                    ovVideo.srcObject = ovStream;
+                    await ovVideo.play();
+                    ovFrozen = false;
+                    ovBtnFreeze.classList.remove('warn');
+                    ovBtnFreeze.textContent = '⏸';
+
+                    ovTrack = ovStream.getVideoTracks()[0];
+                    if (ovTrack && typeof ovTrack.getCapabilities === 'function') {
+                        const caps = ovTrack.getCapabilities();
+                        ovBtnTorch.disabled = !caps.torch;
+                        if (caps.zoom) {
+                            ovCamZoomRow.style.display = 'flex';
+                            ovCamZoomSlider.min = caps.zoom.min;
+                            ovCamZoomSlider.max = Math.min(caps.zoom.max, 8);
+                            ovCamZoomSlider.step = caps.zoom.step || 0.1;
+                            ovCamZoomSlider.value = caps.zoom.min;
+                            ovCamZoomVal.textContent = `${Number(caps.zoom.min).toFixed(1)}x`;
+                        } else {
+                            ovCamZoomRow.style.display = 'none';
+                        }
+                    }
+                } catch (err) {
+                    alert("Não foi possível abrir a câmera: " + err.message);
+                }
+            }
+
+            function stopOvCamera() {
+                if (ovStream) {
+                    ovStream.getTracks().forEach(t => t.stop());
+                    ovStream = null;
+                    ovTrack = null;
+                }
+                ovTorchOn = false;
+                ovBtnTorch.classList.remove('on');
+                ovBtnTorch.disabled = true;
+                ovCamZoomRow.style.display = 'none';
+            }
+
+            // Funções globais chamadas pelos botões do sistema
+            window.abrirOverlayComFotoAtual = function() {
+                if (!modalImg || !modalImg.src) return;
+                ovImg.crossOrigin = 'anonymous';
+                ovImg.src = modalImg.src;
+                ovBadge.textContent = modalChassiDestaque ? modalChassiDestaque.innerText : 'IDV OVERLAY';
+
+                ovOpacitySlider.value = 55;
+                ovOpacityVal.textContent = '55%';
+                ovImg.style.opacity = 0.55;
+                ovLocked = false;
+                ovBtnLock.classList.remove('active');
+                ovBtnLock.textContent = '🔓 TRAVAR';
+                ovModal.classList.remove('ov-hud-hidden');
+
+                resetOvTransform();
+                ovModal.style.display = 'block';
+                startOvCamera();
+            };
+
+            window.fecharOverlayCamera = function() {
+                stopOvCamera();
+                ovModal.style.display = 'none';
+            };
+
+            // Fechar overlay com tecla ESC
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && ovModal.style.display === 'block') {
+                    window.fecharOverlayCamera();
+                }
+            });
+
+            // Controles do HUD
+            ovBtnTorch.addEventListener('click', async () => {
+                if (!ovTrack) return;
+                try {
+                    ovTorchOn = !ovTorchOn;
+                    await ovTrack.applyConstraints({ advanced: [{ torch: ovTorchOn }] });
+                    ovBtnTorch.classList.toggle('on', ovTorchOn);
+                    showOvToast(ovTorchOn ? 'Lanterna ligada' : 'Lanterna desligada');
+                } catch (e) { showOvToast('Lanterna indisponível'); }
+            });
+
+            ovCamZoomSlider.addEventListener('input', async () => {
+                const z = parseFloat(ovCamZoomSlider.value);
+                ovCamZoomVal.textContent = `${z.toFixed(1)}x`;
+                if (!ovTrack) return;
+                try { await ovTrack.applyConstraints({ advanced: [{ zoom: z }] }); } catch (e) {}
+            });
+
+            ovBtnSwitchCam.addEventListener('click', () => {
+                ovFacing = ovFacing === 'environment' ? 'user' : 'environment';
+                startOvCamera();
+            });
+
+            ovBtnFreeze.addEventListener('click', () => {
+                if (!ovStream) return;
+                if (ovFrozen) {
+                    ovVideo.play(); ovFrozen = false;
+                    ovBtnFreeze.classList.remove('warn'); ovBtnFreeze.textContent = '⏸';
+                    showOvToast('Câmera ao vivo');
+                } else {
+                    ovVideo.pause(); ovFrozen = true;
+                    ovBtnFreeze.classList.add('warn'); ovBtnFreeze.textContent = '▶';
+                    showOvToast('Imagem congelada');
+                }
+            });
+
+            ovBtnReticle.addEventListener('click', () => {
+                const vis = ovReticle.classList.toggle('visible');
+                ovBtnReticle.classList.toggle('on', vis);
+            });
+
+            ovBtnHideHud.addEventListener('click', () => ovModal.classList.add('ov-hud-hidden'));
+            ovBtnShowHud.addEventListener('click', () => ovModal.classList.remove('ov-hud-hidden'));
+
+            ovOpacitySlider.addEventListener('input', () => {
+                ovImg.style.opacity = ovOpacitySlider.value / 100;
+                ovOpacityVal.textContent = `${ovOpacitySlider.value}%`;
+            });
+
+            ovScaleSlider.addEventListener('input', () => {
+                ovTransform.scale = parseInt(ovScaleSlider.value, 10) / 100;
+                applyOvTransform();
+            });
+
+            ovRotSlider.addEventListener('input', () => {
+                ovTransform.rotation = parseInt(ovRotSlider.value, 10);
+                applyOvTransform();
+            });
+
+            ovBtnMore.addEventListener('click', () => {
+                const open = ovDrawer.classList.toggle('open');
+                ovBtnMore.classList.toggle('active', open);
+            });
+
+            ovBtnReset.addEventListener('click', () => {
+                resetOvTransform();
+                showOvToast('Imagem centralizada');
+            });
+
+            ovBtnLock.addEventListener('click', () => {
+                ovLocked = !ovLocked;
+                ovBtnLock.classList.toggle('active', ovLocked);
+                ovBtnLock.textContent = ovLocked ? '🔒 TRAVADO' : '🔓 TRAVAR';
+                showOvToast(ovLocked ? 'Posição travada' : 'Gestos liberados');
+            });
+
+            ovBlendBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    ovBlendBtns.forEach(b => b.classList.remove('selected'));
+                    btn.classList.add('selected');
+                    ovBlend = btn.dataset.ovBlend;
+                    ovImg.style.mixBlendMode = ovBlend;
+                });
+            });
+
+            ovBtnInvert.addEventListener('click', () => {
+                ovInverted = !ovInverted;
+                ovBtnInvert.classList.toggle('selected', ovInverted);
+                ovImg.style.filter = ovInverted ? 'invert(1) contrast(1.3)' : 'none';
+            });
+
+            // Gestos Multitoque (1 dedo arrasta, 2 dedos pinça zoom + rotação)
+            let ovMode = 'none', ovStartX = 0, ovStartY = 0, ovStartTx = 0, ovStartTy = 0;
+            let ovStartDist = 0, ovStartAngle = 0, ovStartScale = 1, ovStartRot = 0, ovStartMidX = 0, ovStartMidY = 0;
+
+            const getDist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+            const getAng = (t1, t2) => Math.atan2(t2.clientY - t1.clientY, t2.clientX - t1.clientX) * (180 / Math.PI);
+
+            ovLayer.addEventListener('touchstart', (e) => {
+                if (ovLocked) return;
+                e.preventDefault();
+                if (e.touches.length === 1) {
+                    ovMode = 'pan';
+                    ovStartX = e.touches[0].clientX; ovStartY = e.touches[0].clientY;
+                    ovStartTx = ovTransform.x; ovStartTy = ovTransform.y;
+                } else if (e.touches.length === 2) {
+                    ovMode = 'pinch';
+                    const t1 = e.touches[0], t2 = e.touches[1];
+                    ovStartDist = getDist(t1, t2); ovStartAngle = getAng(t1, t2);
+                    ovStartScale = ovTransform.scale; ovStartRot = ovTransform.rotation;
+                    ovStartMidX = (t1.clientX + t2.clientX) / 2; ovStartMidY = (t1.clientY + t2.clientY) / 2;
+                    ovStartTx = ovTransform.x; ovStartTy = ovTransform.y;
+                }
+            }, { passive: false });
+
+            ovLayer.addEventListener('touchmove', (e) => {
+                if (ovLocked || ovMode === 'none') return;
+                e.preventDefault();
+                if (ovMode === 'pan' && e.touches.length === 1) {
+                    ovTransform.x = ovStartTx + (e.touches[0].clientX - ovStartX);
+                    ovTransform.y = ovStartTy + (e.touches[0].clientY - ovStartY);
+                    applyOvTransform();
+                } else if (ovMode === 'pinch' && e.touches.length === 2) {
+                    const t1 = e.touches[0], t2 = e.touches[1];
+                    const midX = (t1.clientX + t2.clientX) / 2, midY = (t1.clientY + t2.clientY) / 2;
+                    ovTransform.scale = Math.min(Math.max(ovStartScale * (getDist(t1, t2) / ovStartDist), 0.2), 4.0);
+                    ovTransform.rotation = ovStartRot + (getAng(t1, t2) - ovStartAngle);
+                    ovTransform.x = ovStartTx + (midX - ovStartMidX);
+                    ovTransform.y = ovStartTy + (midY - ovStartMidY);
+                    applyOvTransform();
+                }
+            }, { passive: false });
+
+            ovLayer.addEventListener('touchend', (e) => {
+                if (e.touches.length === 1 && !ovLocked) {
+                    ovMode = 'pan';
+                    ovStartX = e.touches[0].clientX; ovStartY = e.touches[0].clientY;
+                    ovStartTx = ovTransform.x; ovStartTy = ovTransform.y;
+                } else if (e.touches.length === 0) {
+                    ovMode = 'none';
+                }
+            });
+
+            // Captura Composta (Câmera + Imagem Padrão Sobreposta)
+            ovBtnSnap.addEventListener('click', () => {
+                if (!ovVideo.videoWidth || !ovVideo.videoHeight) { showOvToast('Câmera não iniciada'); return; }
+                const vw = ovModal.clientWidth, vh = ovModal.clientHeight;
+                const dpr = Math.min(window.devicePixelRatio || 2, 2);
+                const c = document.createElement('canvas');
+                c.width = vw * dpr; c.height = vh * dpr;
+                const ctx = c.getContext('2d');
+                ctx.scale(dpr, dpr);
+
+                const vRatio = ovVideo.videoWidth / ovVideo.videoHeight;
+                const sRatio = vw / vh;
+                let sx = 0, sy = 0, sw = ovVideo.videoWidth, sh = ovVideo.videoHeight;
+                if (vRatio > sRatio) { sw = ovVideo.videoHeight * sRatio; sx = (ovVideo.videoWidth - sw) / 2; }
+                else { sh = ovVideo.videoWidth / sRatio; sy = (ovVideo.videoHeight - sh) / 2; }
+                ctx.drawImage(ovVideo, sx, sy, sw, sh, 0, 0, vw, vh);
+
+                if (ovImg.complete) {
+                    ctx.save();
+                    ctx.globalAlpha = parseFloat(ovOpacitySlider.value) / 100;
+                    ctx.globalCompositeOperation = ovBlend === 'normal' ? 'source-over' : ovBlend;
+                    if (ovInverted) ctx.filter = 'invert(1) contrast(1.3)';
+                    const iw = ovImg.clientWidth, ih = ovImg.clientHeight;
+                    ctx.translate(vw / 2 + ovTransform.x, vh / 2 + ovTransform.y);
+                    ctx.rotate((ovTransform.rotation * Math.PI) / 180);
+                    ctx.scale(ovTransform.scale, ovTransform.scale);
+                    ctx.drawImage(ovImg, -iw / 2, -ih / 2, iw, ih);
+                    ctx.restore();
+                }
+
+                const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+                const link = document.createElement('a');
+                link.download = `IDV_Overlay_${stamp}.png`;
+                link.href = c.toDataURL('image/png');
+                link.click();
+                showOvToast('Registro salvo na galeria');
+            });
+        })();
     </script>
 </body>
 </html>
