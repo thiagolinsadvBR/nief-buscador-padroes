@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#080808">
+  <title>IDV Overlay | Conferência de Padrões</title>
+  <style>
+    :root {
+      --bg: #080808;
+      --panel: rgba(16, 16, 16, 0.88);
+      --panel-border: rgba(57, 255, 20, 0.28);
+      --accent: #39FF14;
+      --accent-dim: rgba(57, 255, 20, 0.16);
+      --danger: #ff3b30;
+      --warning: #ffcc00;
+      --text: #f2f2f2;
+      --muted: #9a9a9a;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      touch-action: none;
+    }
+
+    /* Viewport da Câmera */
+    #stage {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: #000;
+    }
+
+    #camera-feed {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: 1;
+    }
+
+    /* Camada da Imagem Padrão (Overlay) */
+    #overlay-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    #overlay-img {
+      max-width: 90vw;
+      max-height: 70dvh;
+      object-fit: contain;
+      opacity: 0.55;
+      transform-origin: center center;
+      will-change: transform, opacity;
+      pointer-events: none;
+      display: none;
+    }
+
+    #overlay-img.active {
+      display: block;
+    }
+
+    /* Mira / Grade de Referência */
+    #reticle {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      display: none;
+    }
+
+    #reticle.visible {
+      display: block;
+    }
+
+    #reticle::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 8%;
+      right: 8%;
+      height: 1px;
+      background: rgba(57, 255, 20, 0.45);
+    }
+
+    #reticle::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 20%;
+      bottom: 20%;
+      width: 1px;
+      background: rgba(57, 255, 20, 0.45);
+    }
+
+    /* Barra Superior */
+    .top-bar {
+      position: absolute;
+      top: max(10px, env(safe-area-inset-top));
+      left: 10px;
+      right: 10px;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .top-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .badge {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      backdrop-filter: blur(8px);
+      text-transform: uppercase;
+    }
+
+    .icon-btn {
+      background: var(--panel);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--text);
+      height: 38px;
+      min-width: 38px;
+      padding: 0 10px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      backdrop-filter: blur(8px);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s, color 0.15s;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.95);
+    }
+
+    .icon-btn.on {
+      border-color: var(--accent);
+      background: var(--accent-dim);
+      color: var(--accent);
+    }
+
+    .icon-btn.warn {
+      border-color: var(--warning);
+      background: rgba(255, 204, 0, 0.18);
+      color: var(--warning);
+    }
+
+    .icon-btn:disabled {
+      opacity: 0.35;
+      pointer-events: none;
+    }
+
+    /* Botão flutuante para restaurar HUD quando oculto */
+    #btn-show-hud {
+      position: absolute;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      right: 14px;
+      z-index: 20;
+      display: none;
+      background: rgba(16, 16, 16, 0.9);
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+
+    /* Painel Inferior de Controles */
+    .bottom-panel {
+      position: absolute;
+      bottom: max(10px, env(safe-area-inset-bottom));
+      left: 10px;
+      right: 10px;
+      z-index: 10;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 12px 14px;
+      backdrop-filter: blur(10px);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+
+    .hud-hidden .top-bar,
+    .hud-hidden .bottom-panel {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(16px);
+    }
+
+    .hud-hidden #btn-show-hud {
+      display: block;
+    }
+
+    /* Sliders */
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .slider-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--muted);
+      width: 82px;
+      flex-shrink: 0;
+      letter-spacing: 0.4px;
+    }
+
+    .slider-val {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      width: 42px;
+      text-align: right;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: #2a2a2a;
+      border-radius: 999px;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid #000;
+      box-shadow: 0 0 8px rgba(57, 255, 20, 0.55);
+      cursor: pointer;
+    }
+
+    /* Barra de Ações Principais */
+    .action-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .action-btn {
+      background: #1b1b1b;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--text);
+      padding: 9px 6px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 700;
+      text-align: center;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+    }
+
+    .action-btn.primary {
+      background: var(--accent);
+      color: #000;
+      border-color: var(--accent);
+    }
+
+    .action-btn.active {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-dim);
+    }
+
+    .action-btn:active {
+      transform: scale(0.96);
+    }
+
+    /* Painel Expansível de Ajustes Finos */
+    #advanced-drawer {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    #advanced-drawer.open {
+      display: flex;
+    }
+
+    .blend-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .chip-btn {
+      background: #141414;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--muted);
+      padding: 7px 4px;
+      border-radius: 8px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+
+    .chip-btn.selected {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-dim);
+    }
+
+    /* Aviso Inicial / Status */
+    #status-toast {
+      position: absolute;
+      top: calc(max(10px, env(safe-area-inset-top)) + 48px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      background: rgba(0, 0, 0, 0.85);
+      border: 1px solid var(--panel-border);
+      color: var(--text);
+      font-size: 12px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    #status-toast.show {
+      opacity: 1;
+    }
+
+    /* Modal de Erro de Câmera (ex: file:// sem HTTPS) */
+    #camera-error {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      background: rgba(8, 8, 8, 0.96);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 28px;
+      text-align: center;
+      gap: 14px;
+    }
+
+    #camera-error.visible {
+      display: flex;
+    }
+
+    #camera-error h2 {
+      color: var(--danger);
+      font-size: 18px;
+    }
+
+    #camera-error p {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.5;
+      max-width: 340px;
+    }
+
+    #camera-error button {
+      background: var(--accent);
+      color: #000;
+      border: none;
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    #file-input {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="stage">
+    <!-- Vídeo da Câmera -->
+    <video id="camera-feed" autoplay playsinline muted></video>
+
+    <!-- Camada Interativa da Imagem Padrão -->
+    <div id="overlay-layer">
+      <img id="overlay-img" alt="Padrão de Identificação">
+    </div>
+
+    <!-- Mira de Alinhamento -->
+    <div id="reticle"></div>
+
+    <!-- Barra Superior -->
+    <div class="top-bar">
+      <div class="top-group">
+        <div class="badge">IDV OVERLAY</div>
+      </div>
+      <div class="top-group">
+        <button id="btn-torch" class="icon-btn" title="Lanterna" disabled>🔦</button>
+        <button id="btn-reticle" class="icon-btn" title="Mira">✚</button>
+        <button id="btn-freeze" class="icon-btn" title="Congelar câmera">⏸</button>
+        <button id="btn-snap" class="icon-btn" title="Salvar foto">📸</button>
+        <button id="btn-hide-hud" class="icon-btn" title="Ocultar controles">👁️</button>
+      </div>
+    </div>
+
+    <!-- Toast de Feedback -->
+    <div id="status-toast"></div>
+
+    <!-- Botão para restaurar HUD -->
+    <button id="btn-show-hud">MOSTRAR CONTROLES</button>
+
+    <!-- Painel Inferior -->
+    <div class="bottom-panel">
+      <!-- Transparência sempre acessível -->
+      <div class="slider-row">
+        <span class="slider-label">Opacidade</span>
+        <input type="range" id="opacity-slider" min="0" max="100" value="55">
+        <span class="slider-val" id="opacity-val">55%</span>
+      </div>
+
+      <!-- Zoom da Câmera (habilita se o hardware suportar) -->
+      <div class="slider-row" id="cam-zoom-row" style="display: none;">
+        <span class="slider-label">Zoom Câm.</span>
+        <input type="range" id="cam-zoom-slider" min="1" max="5" step="0.1" value="1">
+        <span class="slider-val" id="cam-zoom-val">1.0x</span>
+      </div>
+
+      <!-- Botões Principais -->
+      <div class="action-grid">
+        <button class="action-btn primary" id="btn-load-file">
+          <span>📂 FOTO</span>
+        </button>
+        <button class="action-btn" id="btn-demo">
+          <span>🏍️ TESTE</span>
+        </button>
+        <button class="action-btn" id="btn-lock">
+          <span id="lock-label">🔓 TRAVAR</span>
+        </button>
+        <button class="action-btn" id="btn-more">
+          <span>⚙️ AJUSTES</span>
+        </button>
+      </div>
+
+      <!-- Gaveta de Ajustes Finos -->
+      <div id="advanced-drawer">
+        <div class="slider-row">
+          <span class="slider-label">Escala Img</span>
+          <input type="range" id="scale-slider" min="20" max="300" value="100">
+          <span class="slider-val" id="scale-val">100%</span>
+        </div>
+
+        <div class="slider-row">
+          <span class="slider-label">Rotação</span>
+          <input type="range" id="rot-slider" min="-180" max="180" value="0">
+          <span class="slider-val" id="rot-val">0°</span>
+        </div>
+
+        <div class="blend-row">
+          <button class="chip-btn selected" data-blend="normal">Normal</button>
+          <button class="chip-btn" data-blend="screen">Tela</button>
+          <button class="chip-btn" data-blend="difference">Diferença</button>
+          <button class="chip-btn" id="btn-invert">Inverter</button>
+        </div>
+
+        <div class="action-grid" style="grid-template-columns: 1fr 1fr;">
+          <button class="action-btn" id="btn-reset">↺ CENTRALIZAR IMAGEM</button>
+          <button class="action-btn" id="btn-switch-cam">🔄 TROCAR CÂMERA</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Aviso de Erro de Câmera -->
+    <div id="camera-error">
+      <h2>Câmera indisponível</h2>
+      <p id="camera-error-msg">
+        O navegador bloqueou o acesso à câmera. No Android, arquivos abertos localmente (file://) não têm permissão de câmera. Hospede este HTML no GitHub Pages (HTTPS) para testar no celular.
+      </p>
+      <button id="btn-retry-cam">Tentar Novamente</button>
+    </div>
+
+    <input type="file" id="file-input" accept="image/*">
+  </div>
+
+  <script>
+    (() => {
+      // Elementos DOM
+      const stage = document.getElementById('stage');
+      const video = document.getElementById('camera-feed');
+      const overlayLayer = document.getElementById('overlay-layer');
+      const overlayImg = document.getElementById('overlay-img');
+      const reticle = document.getElementById('reticle');
+      const toast = document.getElementById('status-toast');
+      const cameraError = document.getElementById('camera-error');
+      const cameraErrorMsg = document.getElementById('camera-error-msg');
+      const fileInput = document.getElementById('file-input');
+
+      // Controles
+      const opacitySlider = document.getElementById('opacity-slider');
+      const opacityVal = document.getElementById('opacity-val');
+      const camZoomRow = document.getElementById('cam-zoom-row');
+      const camZoomSlider = document.getElementById('cam-zoom-slider');
+      const camZoomVal = document.getElementById('cam-zoom-val');
+      const scaleSlider = document.getElementById('scale-slider');
+      const scaleVal = document.getElementById('scale-val');
+      const rotSlider = document.getElementById('rot-slider');
+      const rotVal = document.getElementById('rot-val');
+
+      const btnTorch = document.getElementById('btn-torch');
+      const btnReticle = document.getElementById('btn-reticle');
+      const btnFreeze = document.getElementById('btn-freeze');
+      const btnSnap = document.getElementById('btn-snap');
+      const btnHideHud = document.getElementById('btn-hide-hud');
+      const btnShowHud = document.getElementById('btn-show-hud');
+      const btnLoadFile = document.getElementById('btn-load-file');
+      const btnDemo = document.getElementById('btn-demo');
+      const btnLock = document.getElementById('btn-lock');
+      const lockLabel = document.getElementById('lock-label');
+      const btnMore = document.getElementById('btn-more');
+      const advancedDrawer = document.getElementById('advanced-drawer');
+      const btnInvert = document.getElementById('btn-invert');
+      const btnReset = document.getElementById('btn-reset');
+      const btnSwitchCam = document.getElementById('btn-switch-cam');
+      const btnRetryCam = document.getElementById('btn-retry-cam');
+      const blendBtns = document.querySelectorAll('.chip-btn[data-blend]');
+
+      // Estado da Aplicação
+      let stream = null;
+      let videoTrack = null;
+      let facingMode = 'environment';
+      let torchOn = false;
+      let isFrozen = false;
+      let isLocked = false;
+      let isInverted = false;
+      let currentBlend = 'normal';
+
+      // Transformação da Imagem Padrão
+      const transform = {
+        x: 0,
+        y: 0,
+        scale: 1,
+        rotation: 0
+      };
+
+      // Utilitário de Toast
+      let toastTimer = null;
+      function showToast(msg) {
+        toast.textContent = msg;
+        toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
+      }
+
+      // Aplica CSS Transform na imagem
+      function applyTransform() {
+        overlayImg.style.transform =
+          `translate3d(${transform.x}px, ${transform.y}px, 0) scale(${transform.scale}) rotate(${transform.rotation}deg)`;
+
+        scaleSlider.value = Math.round(transform.scale * 100);
+        scaleVal.textContent = `${Math.round(transform.scale * 100)}%`;
+
+        let normRot = Math.round(transform.rotation % 360);
+        if (normRot > 180) normRot -= 360;
+        if (normRot < -180) normRot += 360;
+        rotSlider.value = normRot;
+        rotVal.textContent = `${normRot}°`;
+      }
+
+      function resetTransform() {
+        transform.x = 0;
+        transform.y = 0;
+        transform.scale = 1;
+        transform.rotation = 0;
+        applyTransform();
+        showToast('Imagem centralizada');
+      }
+
+      // Inicialização da Câmera
+      async function startCamera() {
+        cameraError.classList.remove('visible');
+        stopCamera();
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          cameraErrorMsg.textContent =
+            'API de câmera indisponível neste contexto. Certifique-se de abrir via HTTPS (ex: GitHub Pages) no Chrome do POCO X8 Pro Max.';
+          cameraError.classList.add('visible');
+          return;
+        }
+
+        const constraints = {
+          audio: false,
+          video: {
+            facingMode: { ideal: facingMode },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          }
+        };
+
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(constraints);
+          video.srcObject = stream;
+          await video.play();
+          isFrozen = false;
+          btnFreeze.classList.remove('warn');
+          btnFreeze.textContent = '⏸';
+
+          videoTrack = stream.getVideoTracks()[0];
+          setupHardwareCapabilities(videoTrack);
+        } catch (err) {
+          cameraErrorMsg.textContent =
+            `Erro ao acessar a câmera (${err.name}). Verifique as permissões do Chrome ou abra o arquivo em um endereço HTTPS.`;
+          cameraError.classList.add('visible');
+        }
+      }
+
+      function stopCamera() {
+        if (stream) {
+          stream.getTracks().forEach(t => t.stop());
+          stream = null;
+          videoTrack = null;
+        }
+        torchOn = false;
+        btnTorch.classList.remove('on');
+        btnTorch.disabled = true;
+        camZoomRow.style.display = 'none';
+      }
+
+      function setupHardwareCapabilities(track) {
+        if (!track || typeof track.getCapabilities !== 'function') return;
+        const caps = track.getCapabilities();
+
+        // Lanterna (Torch)
+        if (caps.torch) {
+          btnTorch.disabled = false;
+        } else {
+          btnTorch.disabled = true;
+        }
+
+        // Zoom Óptico/Hardware
+        if (caps.zoom) {
+          camZoomRow.style.display = 'flex';
+          camZoomSlider.min = caps.zoom.min;
+          camZoomSlider.max = Math.min(caps.zoom.max, 8);
+          camZoomSlider.step = caps.zoom.step || 0.1;
+          camZoomSlider.value = caps.zoom.min;
+          camZoomVal.textContent = `${Number(caps.zoom.min).toFixed(1)}x`;
+        } else {
+          camZoomRow.style.display = 'none';
+        }
+      }
+
+      // Controles de Hardware
+      btnTorch.addEventListener('click', async () => {
+        if (!videoTrack) return;
+        try {
+          torchOn = !torchOn;
+          await videoTrack.applyConstraints({ advanced: [{ torch: torchOn }] });
+          btnTorch.classList.toggle('on', torchOn);
+          showToast(torchOn ? 'Lanterna ligada' : 'Lanterna desligada');
+        } catch (e) {
+          showToast('Lanterna indisponível');
+        }
+      });
+
+      camZoomSlider.addEventListener('input', async () => {
+        const z = parseFloat(camZoomSlider.value);
+        camZoomVal.textContent = `${z.toFixed(1)}x`;
+        if (!videoTrack) return;
+        try {
+          await videoTrack.applyConstraints({ advanced: [{ zoom: z }] });
+        } catch (e) {
+          // Ignora erro de constraint durante arraste rápido
+        }
+      });
+
+      btnSwitchCam.addEventListener('click', () => {
+        facingMode = facingMode === 'environment' ? 'user' : 'environment';
+        startCamera();
+      });
+
+      btnRetryCam.addEventListener('click', startCamera);
+
+      // Congelar Câmera
+      btnFreeze.addEventListener('click', () => {
+        if (!stream) return;
+        if (isFrozen) {
+          video.play();
+          isFrozen = false;
+          btnFreeze.classList.remove('warn');
+          btnFreeze.textContent = '⏸';
+          showToast('Câmera ao vivo');
+        } else {
+          video.pause();
+          isFrozen = true;
+          btnFreeze.classList.add('warn');
+          btnFreeze.textContent = '▶';
+          showToast('Imagem congelada para conferência');
+        }
+      });
+
+      // Mira
+      btnReticle.addEventListener('click', () => {
+        const vis = reticle.classList.toggle('visible');
+        btnReticle.classList.toggle('on', vis);
+      });
+
+      // Ocultar / Mostrar HUD
+      btnHideHud.addEventListener('click', () => stage.classList.add('hud-hidden'));
+      btnShowHud.addEventListener('click', () => stage.classList.remove('hud-hidden'));
+
+      // Opacidade
+      opacitySlider.addEventListener('input', () => {
+        const val = opacitySlider.value;
+        overlayImg.style.opacity = val / 100;
+        opacityVal.textContent = `${val}%`;
+      });
+
+      // Ajustes Finos (Sliders)
+      scaleSlider.addEventListener('input', () => {
+        transform.scale = parseInt(scaleSlider.value, 10) / 100;
+        applyTransform();
+      });
+
+      rotSlider.addEventListener('input', () => {
+        transform.rotation = parseInt(rotSlider.value, 10);
+        applyTransform();
+      });
+
+      btnMore.addEventListener('click', () => {
+        const open = advancedDrawer.classList.toggle('open');
+        btnMore.classList.toggle('active', open);
+      });
+
+      btnReset.addEventListener('click', resetTransform);
+
+      // Travar / Destravar Gestos na Imagem
+      btnLock.addEventListener('click', () => {
+        isLocked = !isLocked;
+        btnLock.classList.toggle('active', isLocked);
+        lockLabel.textContent = isLocked ? '🔒 TRAVADO' : '🔓 TRAVAR';
+        showToast(isLocked ? 'Posição da imagem travada' : 'Gestos liberados');
+      });
+
+      // Modos de Mesclagem e Inversão
+      blendBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          blendBtns.forEach(b => b.classList.remove('selected'));
+          btn.classList.add('selected');
+          currentBlend = btn.dataset.blend;
+          overlayImg.style.mixBlendMode = currentBlend;
+        });
+      });
+
+      btnInvert.addEventListener('click', () => {
+        isInverted = !isInverted;
+        btnInvert.classList.toggle('selected', isInverted);
+        overlayImg.style.filter = isInverted ? 'invert(1) contrast(1.3)' : 'none';
+      });
+
+      // Carregar Foto da Galeria
+      btnLoadFile.addEventListener('click', () => fileInput.click());
+
+      fileInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          loadOverlaySource(ev.target.result, 'Foto padrão carregada');
+        };
+        reader.readAsDataURL(file);
+        fileInput.value = '';
+      });
+
+      function loadOverlaySource(src, message) {
+        overlayImg.onload = () => {
+          overlayImg.classList.add('active');
+          resetTransform();
+          if (message) showToast(message);
+        };
+        overlayImg.onerror = () => {
+          showToast('Erro ao carregar imagem padrão');
+        };
+        overlayImg.src = src;
+      }
+
+      // Gerador de Padrão Simulado (Honda Fan 2015) para teste imediato
+      btnDemo.addEventListener('click', () => {
+        const c = document.createElement('canvas');
+        c.width = 960;
+        c.height = 220;
+        const ctx = c.getContext('2d');
+
+        // Fundo levemente escuro translúcido para simular recorte de chassi
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        ctx.fillRect(0, 0, c.width, c.height);
+
+        // Moldura técnica
+        ctx.strokeStyle = '#39FF14';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([12, 8]);
+        ctx.strokeRect(8, 8, c.width - 16, c.height - 16);
+        ctx.setLineDash([]);
+
+        // Rótulo superior
+        ctx.fillStyle = '#39FF14';
+        ctx.font = 'bold 22px monospace';
+        ctx.fillText('PADRÃO TESTE - HONDA CG 150 FAN (2015) - CHASSI', 28, 42);
+
+        // Tipografia simulada de gravação de NIV
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 64px "Courier New", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('*9C2KC1670FR000000*', c.width / 2, 130);
+
+        loadOverlaySource(c.toDataURL('image/png'), 'Padrão teste carregado');
+      });
+
+      // Gestos Multitoque (1 dedo arrasta, 2 dedos pinça zoom + rotação)
+      let gestureMode = 'none'; // 'pan' | 'pinch'
+      let startX = 0, startY = 0;
+      let startTx = 0, startTy = 0;
+      let startDist = 0, startAngle = 0;
+      let startScale = 1, startRot = 0;
+      let startMidX = 0, startMidY = 0;
+
+      function getDistance(t1, t2) {
+        return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+      }
+
+      function getAngle(t1, t2) {
+        return Math.atan2(t2.clientY - t1.clientY, t2.clientX - t1.clientX) * (180 / Math.PI);
+      }
+
+      overlayLayer.addEventListener('touchstart', (e) => {
+        if (isLocked || !overlayImg.classList.contains('active')) return;
+        e.preventDefault();
+
+        if (e.touches.length === 1) {
+          gestureMode = 'pan';
+          startX = e.touches[0].clientX;
+          startY = e.touches[0].clientY;
+          startTx = transform.x;
+          startTy = transform.y;
+        } else if (e.touches.length === 2) {
+          gestureMode = 'pinch';
+          const t1 = e.touches[0];
+          const t2 = e.touches[1];
+          startDist = getDistance(t1, t2);
+          startAngle = getAngle(t1, t2);
+          startScale = transform.scale;
+          startRot = transform.rotation;
+          startMidX = (t1.clientX + t2.clientX) / 2;
+          startMidY = (t1.clientY + t2.clientY) / 2;
+          startTx = transform.x;
+          startTy = transform.y;
+        }
+      }, { passive: false });
+
+      overlayLayer.addEventListener('touchmove', (e) => {
+        if (isLocked || gestureMode === 'none') return;
+        e.preventDefault();
+
+        if (gestureMode === 'pan' && e.touches.length === 1) {
+          transform.x = startTx + (e.touches[0].clientX - startX);
+          transform.y = startTy + (e.touches[0].clientY - startY);
+          applyTransform();
+        } else if (gestureMode === 'pinch' && e.touches.length === 2) {
+          const t1 = e.touches[0];
+          const t2 = e.touches[1];
+          const dist = getDistance(t1, t2);
+          const angle = getAngle(t1, t2);
+          const midX = (t1.clientX + t2.clientX) / 2;
+          const midY = (t1.clientY + t2.clientY) / 2;
+
+          transform.scale = Math.min(Math.max(startScale * (dist / startDist), 0.2), 4.0);
+          transform.rotation = startRot + (angle - startAngle);
+          transform.x = startTx + (midX - startMidX);
+          transform.y = startTy + (midY - startMidY);
+          applyTransform();
+        }
+      }, { passive: false });
+
+      overlayLayer.addEventListener('touchend', (e) => {
+        if (e.touches.length === 1 && !isLocked) {
+          // Transição suave de 2 dedos para 1 dedo sem salto na imagem
+          gestureMode = 'pan';
+          startX = e.touches[0].clientX;
+          startY = e.touches[0].clientY;
+          startTx = transform.x;
+          startTy = transform.y;
+        } else if (e.touches.length === 0) {
+          gestureMode = 'none';
+        }
+      });
+
+      // Suporte básico a mouse (para testes rápidos no PC)
+      let mouseDown = false;
+      overlayLayer.addEventListener('mousedown', (e) => {
+        if (isLocked || !overlayImg.classList.contains('active')) return;
+        mouseDown = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        startTx = transform.x;
+        startTy = transform.y;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!mouseDown) return;
+        transform.x = startTx + (e.clientX - startX);
+        transform.y = startTy + (e.clientY - startY);
+        applyTransform();
+      });
+
+      window.addEventListener('mouseup', () => { mouseDown = false; });
+
+      overlayLayer.addEventListener('wheel', (e) => {
+        if (isLocked || !overlayImg.classList.contains('active')) return;
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.06 : 0.94;
+        transform.scale = Math.min(Math.max(transform.scale * factor, 0.2), 4.0);
+        applyTransform();
+      }, { passive: false });
+
+      // Captura de Tela Composta (Câmera + Sobreposição)
+      btnSnap.addEventListener('click', () => {
+        if (!video.videoWidth || !video.videoHeight) {
+          showToast('Câmera não iniciada');
+          return;
+        }
+
+        const vw = stage.clientWidth;
+        const vh = stage.clientHeight;
+        const dpr = Math.min(window.devicePixelRatio || 2, 2);
+
+        const canvas = document.createElement('canvas');
+        canvas.width = vw * dpr;
+        canvas.height = vh * dpr;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+
+        // Desenha o vídeo respeitando o recorte de object-fit: cover
+        const videoRatio = video.videoWidth / video.videoHeight;
+        const stageRatio = vw / vh;
+        let sx = 0, sy = 0, sWidth = video.videoWidth, sHeight = video.videoHeight;
+
+        if (videoRatio > stageRatio) {
+          sWidth = video.videoHeight * stageRatio;
+          sx = (video.videoWidth - sWidth) / 2;
+        } else {
+          sHeight = video.videoWidth / stageRatio;
+          sy = (video.videoHeight - sHeight) / 2;
+        }
+
+        ctx.drawImage(video, sx, sy, sWidth, sHeight, 0, 0, vw, vh);
+
+        // Desenha a imagem sobreposta na mesma posição, escala, rotação e opacidade
+        if (overlayImg.classList.contains('active') && overlayImg.complete) {
+          ctx.save();
+          ctx.globalAlpha = parseFloat(opacitySlider.value) / 100;
+          ctx.globalCompositeOperation = currentBlend === 'normal' ? 'source-over' : currentBlend;
+          if (isInverted) ctx.filter = 'invert(1) contrast(1.3)';
+
+          const imgW = overlayImg.clientWidth;
+          const imgH = overlayImg.clientHeight;
+
+          ctx.translate(vw / 2 + transform.x, vh / 2 + transform.y);
+          ctx.rotate((transform.rotation * Math.PI) / 180);
+          ctx.scale(transform.scale, transform.scale);
+          ctx.drawImage(overlayImg, -imgW / 2, -imgH / 2, imgW, imgH);
+          ctx.restore();
+        }
+
+        // Download automático do registro
+        const now = new Date();
+        const stamp = now.toISOString().replace(/[-:T]/g, '').slice(0, 14);
+        const link = document.createElement('a');
+        link.download = `IDV_Conferencia_${stamp}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        showToast('Registro salvo na galeria');
+      });
+
+      // Verifica se foi passada uma imagem via URL (?img=https://...)
+      const params = new URLSearchParams(window.location.search);
+      const imgParam = params.get('img');
+      if (imgParam) {
+        overlayImg.crossOrigin = 'anonymous';
+        loadOverlaySource(imgParam, 'Padrão carregado do banco');
+      }
+
+      // Inicia câmera ao abrir
+      startCamera();
+    })();
+  </script>
+</body>
+</html>
